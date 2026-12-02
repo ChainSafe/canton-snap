@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+import { readEnv } from "./runtimeEnv";
+
 export interface NativeCurrency {
   name: string;
   symbol: string;
@@ -38,8 +40,8 @@ const CANTON_NATIVE_CURRENCY: NativeCurrency = {
   decimals: 18,
 };
 
-const id = import.meta.env.VITE_NETWORK ?? "local";
-const middlewareUrl = import.meta.env.VITE_MIDDLEWARE_URL ?? "http://localhost:8081";
+const id = readEnv("VITE_NETWORK") ?? "local";
+const middlewareUrl = readEnv("VITE_MIDDLEWARE_URL") ?? "http://localhost:8081";
 const preset = NETWORK_PRESETS[id] ?? { name: `Canton ${id}`, color: "#60a5fa" };
 
 export const NETWORK: NetworkConfig = {
