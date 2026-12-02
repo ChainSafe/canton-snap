@@ -20,8 +20,10 @@ module.exports = {
       // that ID is local:http://localhost:<port>. snaps-jest picks a random
       // port unless told otherwise, which would give a different Canton party
       // on every run and orphan the party registered by the previous one.
-      // Pinning the port keeps one identity across runs.
-      port: 8081,
+      // Pinning the port keeps one identity across runs. Override it with
+      // SNAP_E2E_SNAP_PORT when 8081 is taken (the middleware's local Docker
+      // stack serves its API there); a different port is a different party.
+      port: Number(process.env.SNAP_E2E_SNAP_PORT ?? 8081),
     },
   },
   transform: {
