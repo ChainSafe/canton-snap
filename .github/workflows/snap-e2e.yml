@@ -1,0 +1,38 @@
+name: Snap e2e
+
+# On demand only: the test needs a live middleware and a funded party, so it
+# can't run on every PR. See packages/snap/test/e2e/README.md, recipe B.
+on:
+  workflow_dispatch:
+    inputs:
+      token_address:
+        description: ERC-20 facade address for the settlement check (DEMO)
+        default: "0xDE30000000000000000000000000000000000001"
+      balance_check_evm:
+        description: EVM address of the recipient party, for the settlement check (empty skips it)
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  e2e:
+    name: Snap-signed transfer against DevNet
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: cp .env.example .env
+      - name: Run the e2e test
+        working-directory: packages/snap
+        env:
+          MIDDLEWARE_URL: ${{ secrets.SNAP_E2E_MIDDLEWARE_URL }}
+          SNAP_E2E_EVM_PRIVKEY: ${{ secrets.SNAP_E2E_EVM_PRIVKEY }}
+          SNAP_E2E_RECIPIENT_PARTY: ${{ secrets.SNAP_E2E_RECIPIENT_PARTY }}
+          SNAP_E2E_TOKEN_ADDRESS: ${{ inputs.token_address }}
+          SNAP_E2E_BALANCE_CHECK_EVM: ${{ inputs.balance_check_evm }}
+        run: npm run test:e2e

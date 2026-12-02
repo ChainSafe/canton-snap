@@ -105,7 +105,7 @@ describe("Snap-signed CIP-56 transfer", () => {
     // party to the key inside the Snap.
     expect(party.split("::")[1]).toBe(cantonFingerprint);
 
-    await fundParty(party, FUND_AMOUNT);
+    await fundParty({ party, evmAddress }, FUND_AMOUNT);
   });
 
   it("completes a transfer whose only Canton signature came from the Snap", async () => {
