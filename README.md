@@ -72,9 +72,9 @@ canton-snap/
 
 The dApp can run against either the published snap on npm (default) or a locally served snap. The mode is controlled by `VITE_SNAP_ID` in `packages/dapp/.env`.
 
-### Mode A — published snap (default, standard MetaMask)
+### Mode A — published snap (default, MetaMask Flask until listed)
 
-Leave `VITE_SNAP_ID` unset. The dApp uses `npm:@chainsafe/canton-snap` and works with the standard MetaMask extension.
+Leave `VITE_SNAP_ID` unset. The dApp uses `npm:@chainsafe/canton-snap`. Until the Snap is listed in MetaMask's Snaps registry, it installs only in [MetaMask Flask](https://metamask.io/flask/); the standard extension refuses unlisted Snaps that request `snap_getEntropy`.
 
 ```bash
 npm install
@@ -175,14 +175,14 @@ Manual trigger: Actions → Release Please → Run workflow.
 
 ## Installing the Published Snap
 
-Snap ID: `npm:@chainsafe/canton-snap`. Works with standard MetaMask (no Flask).
+Snap ID: `npm:@chainsafe/canton-snap`. Requires [MetaMask Flask](https://metamask.io/flask/) until the Snap is listed in MetaMask's Snaps registry; the standard extension installs only listed Snaps that use protected permissions such as `snap_getEntropy`.
 
 ```ts
 const SNAP_ID = "npm:@chainsafe/canton-snap";
 
 await window.ethereum.request({
   method: "wallet_requestSnaps",
-  params: { [SNAP_ID]: { version: "^0.2.0" } },
+  params: { [SNAP_ID]: { version: "^1.0.1" } },
 });
 
 await window.ethereum.request({
