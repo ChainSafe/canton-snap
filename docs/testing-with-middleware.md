@@ -6,7 +6,7 @@
 
 ### 1. MetaMask Flask
 
-**MetaMask Flask is required.** Local snaps are a developer feature rejected by the standard MetaMask extension. Once the snap is published to npm and passes MetaMask's snap review process, a regular MetaMask install will suffice.
+**MetaMask Flask is required.** Local snaps are a developer feature rejected by the standard MetaMask extension. The published npm Snap also needs Flask until it is listed in MetaMask's Snaps registry, because it requests `snap_getEntropy`, a protected permission.
 
 > **Browser profile:** Run MetaMask Flask in a **dedicated browser profile** that does not have the standard MetaMask extension installed. Both extensions inject `window.ethereum` and conflict with each other — the dApp will behave unpredictably if both are active in the same profile.
 
@@ -139,9 +139,9 @@ npm run test:snap     # snap integration tests only (jest + @metamask/snaps-jest
 
 ## Current Limitations
 
-**MetaMask Flask required** — Until the snap is published to npm and reviewed by MetaMask, only MetaMask Flask users can install it.
+**MetaMask Flask required** — The Snap is published to npm but not yet listed in MetaMask's Snaps registry, so only MetaMask Flask users can install it.
 
-**Local snap mode** — Local development uses `local:http://localhost:4040` and requires MetaMask Flask. Published snap mode uses `npm:@chainsafe/canton-snap` with standard MetaMask.
+**Local snap mode** — Local development uses `local:http://localhost:4040` and requires MetaMask Flask. Published snap mode uses `npm:@chainsafe/canton-snap` and also requires Flask until the Snap is listed.
 
 **Each developer runs their own snap server** — The `local:` snap ID is bound to localhost; teammates cannot share one instance.
 
