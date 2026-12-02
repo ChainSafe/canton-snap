@@ -1,33 +1,50 @@
 #!/bin/sh
 set -eu
 
-if [ -z "${VITE_MIDDLEWARE_URL:-}" ]; then
-  echo "ERROR: VITE_MIDDLEWARE_URL is not set" >&2
-  exit 1
-fi
+# Writes the deployment settings to /env.js, which index.html loads before the
+# app bundle (src/lib/runtimeEnv.ts). Values are validated, not escaped: none
+# may contain a quote, backslash, whitespace or control character.
 
-if [ -z "${VITE_NETWORK:-}" ]; then
-  echo "ERROR: VITE_NETWORK is not set" >&2
-  exit 1
-fi
+ENV_JS=/usr/share/nginx/html/env.js
 
-# Escape characters that are special in sed replacement strings (\ & |)
-escape_sed() {
-  printf '%s' "$1" | sed -e 's/[\\&|]/\\&/g'
+fail() {
+  echo "ERROR: $1" >&2
+  exit 1
 }
 
-ESC_URL=$(escape_sed "$VITE_MIDDLEWARE_URL")
-ESC_NETWORK=$(escape_sed "$VITE_NETWORK")
+check_safe() {
+  case "$2" in
+    *[\"\\]* | *[[:space:]]* | *[[:cntrl:]]*)
+      fail "$1 must not contain quotes, backslashes, whitespace or control characters"
+      ;;
+  esac
+}
 
-ESC_NON_CUSTODIAL=$(escape_sed "${VITE_ENABLE_NON_CUSTODIAL:-}")
+MIDDLEWARE_URL="${VITE_MIDDLEWARE_URL:-}"
+NETWORK="${VITE_NETWORK:-}"
+NON_CUSTODIAL="${VITE_ENABLE_NON_CUSTODIAL:-}"
 
-# VITE_SNAP_ID / VITE_SIWE_DOMAIN / VITE_SIWE_URI are intentionally absent:
-# they are baked at image build time to their code-side defaults (published
-# snap id, page origin) — see the Dockerfile for why runtime injection cannot
-# express "value or fallback".
-find /usr/share/nginx/html \( -name '*.js' -o -name '*.html' -o -name '*.css' -o -name '*.map' \) \
-  -exec sed -i \
-    -e "s|__VITE_MIDDLEWARE_URL__|${ESC_URL}|g" \
-    -e "s|__VITE_NETWORK__|${ESC_NETWORK}|g" \
-    -e "s|__VITE_ENABLE_NON_CUSTODIAL__|${ESC_NON_CUSTODIAL}|g" \
-  {} +
+[ -n "$MIDDLEWARE_URL" ] || fail "VITE_MIDDLEWARE_URL is not set"
+[ -n "$NETWORK" ] || fail "VITE_NETWORK is not set"
+
+check_safe VITE_MIDDLEWARE_URL "$MIDDLEWARE_URL"
+case "$MIDDLEWARE_URL" in
+  http://* | https://*) ;;
+  *) fail "VITE_MIDDLEWARE_URL must start with http:// or https://" ;;
+esac
+
+check_safe VITE_NETWORK "$NETWORK"
+
+# Only "true" enables the flow; reject anything else so a typo isn't silently off.
+case "$NON_CUSTODIAL" in
+  "" | true | false) ;;
+  *) fail "VITE_ENABLE_NON_CUSTODIAL must be true, false or unset (got '$NON_CUSTODIAL')" ;;
+esac
+
+cat > "$ENV_JS" <<EOF
+window.__ENV__ = {
+  "VITE_MIDDLEWARE_URL": "$MIDDLEWARE_URL",
+  "VITE_NETWORK": "$NETWORK",
+  "VITE_ENABLE_NON_CUSTODIAL": "$NON_CUSTODIAL"
+};
+EOF
