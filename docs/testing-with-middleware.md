@@ -6,7 +6,7 @@
 
 ### 1. MetaMask Flask
 
-**MetaMask Flask is required.** Local snaps are a developer feature rejected by the standard MetaMask extension. The published npm Snap also needs Flask until it is listed in MetaMask's Snaps registry, because it requests `snap_getEntropy`, a protected permission.
+**MetaMask Flask is required.** Local snaps are a developer feature rejected by the standard MetaMask extension. The published npm Snap also needs Flask until it is listed in MetaMask's Snaps registry, because its `snap_getEntropy` and `endowment:rpc` permissions need MetaMask's allowlist.
 
 > **Browser profile:** Run MetaMask Flask in a **dedicated browser profile** that does not have the standard MetaMask extension installed. Both extensions inject `window.ethereum` and conflict with each other — the dApp will behave unpredictably if both are active in the same profile.
 

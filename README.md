@@ -74,7 +74,7 @@ The dApp can run against either the published snap on npm (default) or a locally
 
 ### Mode A — published snap (default, MetaMask Flask until listed)
 
-Leave `VITE_SNAP_ID` unset. The dApp uses `npm:@chainsafe/canton-snap`. Until the Snap is listed in MetaMask's Snaps registry, it installs only in [MetaMask Flask](https://metamask.io/flask/); the standard extension refuses unlisted Snaps that request `snap_getEntropy`.
+Leave `VITE_SNAP_ID` unset. The dApp uses `npm:@chainsafe/canton-snap`. Until the Snap is listed in MetaMask's Snaps registry, it installs only in [MetaMask Flask](https://metamask.io/flask/); the standard extension refuses it because its `snap_getEntropy` and `endowment:rpc` permissions need MetaMask's allowlist.
 
 ```bash
 npm install
@@ -175,7 +175,7 @@ Manual trigger: Actions → Release Please → Run workflow.
 
 ## Installing the Published Snap
 
-Snap ID: `npm:@chainsafe/canton-snap`. Requires [MetaMask Flask](https://metamask.io/flask/) until the Snap is listed in MetaMask's Snaps registry; the standard extension installs only listed Snaps that use protected permissions such as `snap_getEntropy`.
+Snap ID: `npm:@chainsafe/canton-snap`. Requires [MetaMask Flask](https://metamask.io/flask/) until the Snap is listed in MetaMask's Snaps registry; the standard extension installs a Snap that requests `snap_getEntropy` or `endowment:rpc` only once it's on MetaMask's allowlist.
 
 ```ts
 const SNAP_ID = "npm:@chainsafe/canton-snap";
