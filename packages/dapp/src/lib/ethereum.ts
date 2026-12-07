@@ -66,6 +66,9 @@ export async function getInstalledSnap(): Promise<{ version: string } | null> {
 }
 
 export async function invokeSnap<T>(method: string, params: unknown): Promise<T> {
+  // Updates an installed Snap that is outside SNAP_VERSION, such as a 0.x build,
+  // before it signs anything. MetaMask returns at once when it's already in range.
+  if (SNAP_VERSION) await installSnap();
   return getEthereum().request({
     method: "wallet_invokeSnap",
     params: { snapId: SNAP_ID, request: { method, params } },
