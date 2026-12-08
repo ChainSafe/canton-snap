@@ -139,23 +139,40 @@ jobs:
           token: ${{ secrets.INFRA_GH_TOKEN }}
           ref: main
 
+      # For .github/scripts/update_image_tag.py, at the pushed commit.
+      - name: Checkout dapp source
+        uses: actions/checkout@v4
+        with:
+          path: .src
+          persist-credentials: false
+
+      # Same updater as canton-middleware#394. `yq -i` reserializes the file and
+      # drops blank lines before top-level keys; this edits only the image line.
       - name: Update image tag
+        id: image
         env:
           VERSION: ${{ needs.build-push.outputs.version }}
         run: |
           set -euo pipefail
-          yq e '.deployments["canton-dapp-ui"].spec.template.spec.containers[0].image = strenv(IMAGE_REPO) + ":" + strenv(VERSION)' -i "${DIR}/${FILE}"
+          python3 .src/.github/scripts/update_image_tag.py "${DIR}/${FILE}" canton-dapp-ui "${IMAGE_REPO}" "${VERSION}"
 
-          # yq strips blank lines before top-level keys. Fail rather than commit a
-          # reformat the infra repo's linters would not catch.
+          # Fail on anything but a one-line change. No change means devnet already
+          # runs this tag (a re-run after the deploy PR merged), so skip the PR.
           CHANGED=$(git diff --numstat -- "${DIR}/${FILE}" | awk '{print $1"/"$2}')
-          if [ "${CHANGED}" != "1/1" ]; then
-            echo "::error::expected exactly one line changed in ${DIR}/${FILE}, got ${CHANGED:-nothing}"
+          if [ -n "${CHANGED}" ] && [ "${CHANGED}" != "1/1" ]; then
+            echo "::error::expected exactly one line changed in ${DIR}/${FILE}, got ${CHANGED}"
             git diff -- "${DIR}/${FILE}"
             exit 1
           fi
+          if [ -n "${CHANGED}" ]; then
+            echo "changed=true" >> "${GITHUB_OUTPUT}"
+          else
+            echo "changed=false" >> "${GITHUB_OUTPUT}"
+            echo "devnet already at ${VERSION}; skipping deploy PR"
+          fi
 
       - name: Create signed commit and open PR
+        if: steps.image.outputs.changed == 'true'
         env:
           VERSION: ${{ needs.build-push.outputs.version }}
           GH_TOKEN: ${{ secrets.INFRA_GH_TOKEN }}

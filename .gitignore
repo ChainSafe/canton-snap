@@ -7,3 +7,6 @@ dist/
 
 # Claude Code local files
 .claude/
+
+# Python bytecode from the CI updater tests
+__pycache__/
