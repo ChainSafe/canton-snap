@@ -28,7 +28,8 @@ never returned, so no key material is held anywhere else in this flow.
 - Node 20 or later. Verified on 22.20.0. Node 18 cannot run the build toolchain.
 - A canton-middleware deployment: the local Docker stack (recipe A) or a network
   where you have an allowlisted sender (recipes B and C).
-- Go, for the funding scripts in a canton-middleware checkout (recipes A and C).
+- Go 1.24 or later, for the funding scripts in a canton-middleware checkout
+  (recipes A and C).
 
 `npm run test:e2e` builds the Snap first. That matters: the Snap under test is
 the bundle in `dist/`, so a stale bundle would silently test the previous build.
@@ -36,34 +37,40 @@ The test isn't part of `npm test`; CI runs it on demand (see the end of this pag
 
 ## Recipe A, on the local Docker stack
 
-No credentials needed. Start canton-middleware's local stack from that checkout
-(`make devstack-up`, or `make docker-up`; its README covers the Canton image).
-It serves the API on 8081, so move the Snap simulator to another port.
+No credentials needed.
+
+1. Start canton-middleware's local stack. Set up a checkout as in its README's
+   [end-to-end suite](https://github.com/ChainSafe/canton-middleware#end-to-end-suite)
+   section: Go 1.24+, Docker with Compose v2 and at least 8 GB of memory, the
+   Daml SDK 3.4.8, a clone with submodules over HTTPS, and `make build-dars`.
+   Then run `make devstack-up` there, which starts the stack without running
+   the middleware's own suites. The stack serves its API on 8081, so the Snap
+   simulator moves to 8091 below.
+2. Run `npm ci` once at the root of this repository, then:
 
 ```bash
-# throwaway sender key, allowlisted through the local admin API
-export SNAP_E2E_EVM_PRIVKEY=0x$(openssl rand -hex 32)
-ADDR=$(node -e "const {secp256k1}=require('@noble/curves/secp256k1');const {keccak_256}=require('@noble/hashes/sha3');console.log('0x'+Buffer.from(keccak_256(secp256k1.getPublicKey(process.argv[1].slice(2),false).slice(1)).slice(-20)).toString('hex'))" $SNAP_E2E_EVM_PRIVKEY)
-curl -X POST http://localhost:8081/admin/whitelist \
-  -H "Authorization: Bearer local-admin-key" -H "Content-Type: application/json" \
-  -d "{\"evm_address\":\"$ADDR\"}"
-
+cd packages/snap
 export MIDDLEWARE_URL=http://localhost:8081
+# allowlists a throwaway sender and registers a throwaway recipient
+eval "$(node test/e2e/local-setup.mjs)"
+
 export SNAP_E2E_SNAP_PORT=8091
-export SNAP_E2E_RECIPIENT_EVM=0x...     # any registered user on the stack
 export SNAP_E2E_TOKEN_ADDRESS=0xDE30000000000000000000000000000000000001   # DEMO
 export SNAP_E2E_SELF_PROVISION=1
 export SNAP_E2E_FUND=docker
-export MIDDLEWARE_REPO=~/Dev/canton-middleware
-cd packages/snap && npm run test:e2e
+export MIDDLEWARE_REPO=/path/to/canton-middleware   # the checkout from step 1
+npm run test:e2e
 ```
 
-Run the `node -e` line from `packages/snap`, where its dependencies are
-installed. `local-admin-key` is the stack's default `ADMIN_API_KEY`. The run
-registers the Snap's key as a new external party, mints DEMO and PROMPT to it
-with `scripts/utils/fund-wallet.go` (which reads the running stack's config),
-transfers, and checks settlement. Each run registers its sender address, and an
-address registers only once, so generate a new sender key for every run.
+`local-setup.mjs` uses the stack's default admin key, `local-admin-key` (set
+`ADMIN_API_KEY` to override it), and exports `SNAP_E2E_EVM_PRIVKEY` and
+`SNAP_E2E_RECIPIENT_EVM`. The run then registers the Snap's key as a new
+external party with that sender, mints DEMO and PROMPT to it with
+`scripts/utils/fund-wallet.go` (which reads the running stack's config),
+transfers to the recipient, and checks settlement. An address registers only
+once, so run `local-setup.mjs` again before every run. Without that, the
+register test fails with `user already registered` and the transfer tests fail
+after it.
 
 ## Recipe B, against a party you already have
 
@@ -103,7 +110,7 @@ skipped, so the run reports a skip rather than passing silently.
 | `MIDDLEWARE_URL` | yes | | API server base URL. The local Docker stack serves it on 8081 |
 | `SNAP_E2E_EVM_PRIVKEY` | yes | | Sender's EVM key. Signs the auth headers and the registration. Must be allowlisted |
 | `SNAP_E2E_RECIPIENT_PARTY` | one of | | Recipient Canton party id |
-| `SNAP_E2E_RECIPIENT_EVM` | one of | | Recipient EVM address, resolved by the middleware |
+| `SNAP_E2E_RECIPIENT_EVM` | one of | | Recipient EVM address, resolved by the middleware. Use the checksummed (EIP-55) form: the lookup is exact |
 | `SNAP_E2E_TOKEN` | no | `DEMO` | Token symbol |
 | `SNAP_E2E_AMOUNT` | no | `1` | Amount to transfer |
 | `SNAP_E2E_TOKEN_ADDRESS` | no | | ERC-20 facade address. Without it the settlement check is skipped |

@@ -28,6 +28,12 @@ const CONFIG = process.env.MINT_CONFIG; // operator config for mint-to-party.go
 const DOCKER_SCRIPT = "scripts/utils/fund-wallet.go";
 const MINT_SCRIPT = "scripts/remote/mint-to-party.go";
 
+// `go run` compiles first, which is slow on a cold build cache. The test that
+// funds sets its own timeout above this one, so this error is the one you see.
+export const FUND_TIMEOUT_MS = 180000;
+
+const ERROR_LINE = /^\s*ERROR:/;
+
 export function fundingCommand({ party, evmAddress }, amount) {
   if (MODE === "docker") {
     return `printf '%s\\n%s\\n' ${evmAddress} ${amount} | go run ${DOCKER_SCRIPT}`;
@@ -37,14 +43,42 @@ export function fundingCommand({ party, evmAddress }, amount) {
 
 function runGo(args, input) {
   return new Promise((resolve, reject) => {
+    let timedOut = false;
+    // `go run` starts the compiled script as its own child, so killing `go`
+    // alone would leave a hung mint running. Kill the whole process group.
     const child = execFile(
       "go",
       ["run", ...args],
-      { cwd: REPO, timeout: 180000 },
-      (err, stdout, stderr) => (err ? reject(Object.assign(err, { stderr })) : resolve(stdout)),
+      { cwd: REPO, detached: true },
+      (err, stdout, stderr) => {
+        clearTimeout(timer);
+        if (timedOut) reject({ timedOut, stdout, stderr });
+        else if (err) reject(Object.assign(err, { stdout, stderr }));
+        else resolve({ stdout, stderr });
+      },
     );
+    const timer = setTimeout(() => {
+      timedOut = true;
+      try {
+        process.kill(-child.pid, "SIGKILL");
+      } catch {
+        child.kill("SIGKILL");
+      }
+    }, FUND_TIMEOUT_MS);
     if (input !== undefined) child.stdin.end(input);
   });
+}
+
+/**
+ * The script's ERROR lines, from either stream. Without any, the end of
+ * stderr: its start is connection logging, which would hide the reason.
+ */
+function failureDetail({ stdout = "", stderr = "", message = "" }) {
+  const errors = `${stdout}\n${stderr}`
+    .split("\n")
+    .filter((line) => ERROR_LINE.test(line))
+    .map((line) => line.trim());
+  return errors.length > 0 ? errors.join("\n    ") : (stderr || message).trim().slice(-800);
 }
 
 /**
@@ -81,13 +115,25 @@ export async function fundParty(who, amount = "100") {
     throw new Error(`${args[0]} not found under MIDDLEWARE_REPO=${REPO}`);
   }
 
+  const failed = (detail) =>
+    new Error(`Minting to ${who.party} failed.\n  command: ${command}\n  output:\n    ${detail}`);
+
+  let out;
   try {
-    return await runGo(args, input);
+    out = await runGo(args, input);
   } catch (err) {
-    // The script's own stderr is far more useful than the exit code.
-    throw new Error(
-      `Minting to ${who.party} failed.\n  command: ${command}\n` +
-        `  stderr: ${(err.stderr || err.message || "").slice(0, 500)}`,
-    );
+    if (err.timedOut) {
+      const tail = failureDetail(err);
+      throw failed(
+        `timed out after ${FUND_TIMEOUT_MS / 1000} s, and was killed${tail ? `. Last output:\n    ${tail}` : ""}`,
+      );
+    }
+    throw failed(failureDetail(err));
   }
+  // fund-wallet.go before canton-middleware#443 printed a failed mint and
+  // still exited 0, so the exit code alone isn't enough.
+  if (`${out.stdout}\n${out.stderr}`.split("\n").some((line) => ERROR_LINE.test(line))) {
+    throw failed(failureDetail(out));
+  }
+  return out.stdout;
 }

@@ -15,6 +15,13 @@ on:
 permissions:
   contents: read
 
+# One run at a time: runs share the DevNet sender and party, and the settlement
+# check expects an exact balance change. GitHub keeps one pending run per group,
+# so a newer dispatch replaces a pending one (it shows as cancelled).
+concurrency:
+  group: snap-e2e-devnet
+  cancel-in-progress: false
+
 jobs:
   e2e:
     name: Snap-signed transfer against DevNet

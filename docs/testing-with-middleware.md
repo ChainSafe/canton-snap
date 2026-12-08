@@ -209,7 +209,7 @@ npm run test:e2e      # Snap-signed transfer against a live middleware (see pack
 | Middleware script | Purpose |
 |---|---|
 | `go run ./scripts/utils/whitelist.go --address <addr>` | Whitelist an EVM address for registration |
-| `go run ./scripts/utils/fund-wallet.go --address <addr> --amount N --token DEMO` | Fund a Canton party for transfer testing |
+| `go run ./scripts/utils/fund-wallet.go` | Fund a registered address with DEMO and PROMPT for transfer testing (prompts for the address and amount) |
 
 | Middleware endpoint | Purpose |
 |---|---|
