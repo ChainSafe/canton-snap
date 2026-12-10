@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { installSnap, getInstalledSnap, invokeSnap } from "../lib/ethereum";
 import { NON_CUSTODIAL_ENABLED } from "../lib/features";
+import { describeSnapInstallError } from "../lib/snapErrors";
 
 export interface SnapPublicKey {
   compressedPubKey: string;
@@ -69,7 +70,7 @@ export function useSnap(): SnapState {
       });
       return true;
     } catch (e) {
-      setError((e as Error).message);
+      setError(describeSnapInstallError(e));
       return false;
     } finally {
       setInstalling(false);

@@ -104,6 +104,27 @@ The port in `VITE_SNAP_ID` must match `VITE_SNAP_PORT` in `packages/snap/.env` (
 
 See [`docs/testing-with-middleware.md`](docs/testing-with-middleware.md) for the full local setup guide including middleware integration.
 
+### Docker image
+
+The dApp image (`packages/dapp/Dockerfile`) reads its settings when the container starts, so one image serves every deployment. The entrypoint writes them to `/env.js`, and the app reads them from there before falling back to build-time values.
+
+| Variable | Required | Values |
+|---|---|---|
+| `VITE_MIDDLEWARE_URL` | yes | `http://` or `https://` URL of the middleware API |
+| `VITE_NETWORK` | yes | `mainnet`, `devnet`, `local` or another network label |
+| `VITE_ENABLE_NON_CUSTODIAL` | no | `true` shows the custodial/non-custodial choice and the Snap flow; `false` or unset is custodial-only |
+| `VITE_OFFERS_SAMPLE` | no | `true` fills the Offers tab with sample offers when the middleware returns none; `false` or unset shows none |
+
+The container refuses to start if a value contains a quote, backslash, whitespace or control character, or if `VITE_ENABLE_NON_CUSTODIAL` or `VITE_OFFERS_SAMPLE` is anything other than `true` or `false`.
+
+```bash
+docker run -p 8080:8080 \
+  -e VITE_MIDDLEWARE_URL=https://middleware-api-dev1.01.chainsafe.dev \
+  -e VITE_NETWORK=devnet \
+  -e VITE_ENABLE_NON_CUSTODIAL=true \
+  ghcr.io/chainsafe/canton-dapp:latest
+```
+
 ## Quality
 
 ```bash
