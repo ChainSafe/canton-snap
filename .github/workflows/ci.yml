@@ -32,6 +32,18 @@ jobs:
       - run: npm ci
       - run: npm run format:check
 
+  deploy-updater:
+    name: Devnet deploy updater tests
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify yq v4
+        run: yq --version | tee /dev/stderr | grep -E 'version v4\.'
+      - name: Test formatting-preserving image updates
+        run: python3 -m unittest discover -s .github/scripts -p 'test_update_image_tag.py' -v
+
   test:
     name: Test
     runs-on: ubuntu-latest
