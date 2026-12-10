@@ -23,6 +23,7 @@ check_safe() {
 MIDDLEWARE_URL="${VITE_MIDDLEWARE_URL:-}"
 NETWORK="${VITE_NETWORK:-}"
 NON_CUSTODIAL="${VITE_ENABLE_NON_CUSTODIAL:-}"
+OFFERS_SAMPLE="${VITE_OFFERS_SAMPLE:-}"
 
 [ -n "$MIDDLEWARE_URL" ] || fail "VITE_MIDDLEWARE_URL is not set"
 [ -n "$NETWORK" ] || fail "VITE_NETWORK is not set"
@@ -35,16 +36,22 @@ esac
 
 check_safe VITE_NETWORK "$NETWORK"
 
-# Only "true" enables the flow; reject anything else so a typo isn't silently off.
-case "$NON_CUSTODIAL" in
-  "" | true | false) ;;
-  *) fail "VITE_ENABLE_NON_CUSTODIAL must be true, false or unset (got '$NON_CUSTODIAL')" ;;
-esac
+# Only "true" enables a flag; reject anything else so a typo isn't silently off.
+check_flag() {
+  case "$2" in
+    "" | true | false) ;;
+    *) fail "$1 must be true, false or unset (got '$2')" ;;
+  esac
+}
+
+check_flag VITE_ENABLE_NON_CUSTODIAL "$NON_CUSTODIAL"
+check_flag VITE_OFFERS_SAMPLE "$OFFERS_SAMPLE"
 
 cat > "$ENV_JS" <<EOF
 window.__ENV__ = {
   "VITE_MIDDLEWARE_URL": "$MIDDLEWARE_URL",
   "VITE_NETWORK": "$NETWORK",
-  "VITE_ENABLE_NON_CUSTODIAL": "$NON_CUSTODIAL"
+  "VITE_ENABLE_NON_CUSTODIAL": "$NON_CUSTODIAL",
+  "VITE_OFFERS_SAMPLE": "$OFFERS_SAMPLE"
 };
 EOF

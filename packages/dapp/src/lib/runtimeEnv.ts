@@ -4,7 +4,11 @@
 // falling back to Vite's build-time env. Read at runtime because the minifier
 // folds `import.meta.env.X === "true"` into a constant at build time.
 
-export type RuntimeEnvKey = "VITE_MIDDLEWARE_URL" | "VITE_NETWORK" | "VITE_ENABLE_NON_CUSTODIAL";
+export type RuntimeEnvKey =
+  | "VITE_MIDDLEWARE_URL"
+  | "VITE_NETWORK"
+  | "VITE_ENABLE_NON_CUSTODIAL"
+  | "VITE_OFFERS_SAMPLE";
 
 export type RuntimeEnv = Partial<Record<RuntimeEnvKey, string>>;
 
@@ -19,6 +23,7 @@ const BUILD_ENV: RuntimeEnv = {
   VITE_MIDDLEWARE_URL: import.meta.env.VITE_MIDDLEWARE_URL,
   VITE_NETWORK: import.meta.env.VITE_NETWORK,
   VITE_ENABLE_NON_CUSTODIAL: import.meta.env.VITE_ENABLE_NON_CUSTODIAL,
+  VITE_OFFERS_SAMPLE: import.meta.env.VITE_OFFERS_SAMPLE,
 };
 
 function currentRuntimeEnv(): RuntimeEnv | undefined {

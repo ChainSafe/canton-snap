@@ -113,8 +113,9 @@ The dApp image (`packages/dapp/Dockerfile`) reads its settings when the containe
 | `VITE_MIDDLEWARE_URL` | yes | `http://` or `https://` URL of the middleware API |
 | `VITE_NETWORK` | yes | `mainnet`, `devnet`, `local` or another network label |
 | `VITE_ENABLE_NON_CUSTODIAL` | no | `true` shows the custodial/non-custodial choice and the Snap flow; `false` or unset is custodial-only |
+| `VITE_OFFERS_SAMPLE` | no | `true` fills the Offers tab with sample offers when the middleware returns none; `false` or unset shows none |
 
-The container refuses to start if a value contains a quote, backslash, whitespace or control character, or if `VITE_ENABLE_NON_CUSTODIAL` is anything other than `true` or `false`.
+The container refuses to start if a value contains a quote, backslash, whitespace or control character, or if `VITE_ENABLE_NON_CUSTODIAL` or `VITE_OFFERS_SAMPLE` is anything other than `true` or `false`.
 
 ```bash
 docker run -p 8080:8080 \
