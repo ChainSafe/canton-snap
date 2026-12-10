@@ -3,7 +3,8 @@
 import { getAddress } from "ethers";
 
 const PUBLISHED_SNAP_ID = "npm:@chainsafe/canton-snap";
-const PUBLISHED_SNAP_VERSION = "^0.2.0";
+// 1.0.0 added HTTPS origin gating; 0.x builds predate the audit fixes.
+const PUBLISHED_SNAP_VERSION = "^1.0.1";
 
 export const SNAP_ID = import.meta.env.VITE_SNAP_ID ?? PUBLISHED_SNAP_ID;
 const SNAP_VERSION = SNAP_ID.startsWith("npm:") ? PUBLISHED_SNAP_VERSION : undefined;
@@ -65,6 +66,9 @@ export async function getInstalledSnap(): Promise<{ version: string } | null> {
 }
 
 export async function invokeSnap<T>(method: string, params: unknown): Promise<T> {
+  // Updates an installed Snap that is outside SNAP_VERSION, such as a 0.x build,
+  // before it signs anything. MetaMask returns at once when it's already in range.
+  if (SNAP_VERSION) await installSnap();
   return getEthereum().request({
     method: "wallet_invokeSnap",
     params: { snapId: SNAP_ID, request: { method, params } },
