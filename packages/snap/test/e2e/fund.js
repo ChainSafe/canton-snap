@@ -17,7 +17,7 @@
  * on an empty balance and leaving someone to guess why.
  */
 
-import { execFile } from "node:child_process";
+import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 
@@ -43,20 +43,15 @@ export function fundingCommand({ party, evmAddress }, amount) {
 
 function runGo(args, input) {
   return new Promise((resolve, reject) => {
+    // `go run` starts the compiled script as its own child, so the timeout kills
+    // the whole process group. Only spawn honours `detached`; execFile drops it.
+    const child = spawn("go", ["run", ...args], { cwd: REPO, detached: true });
+    let stdout = "";
+    let stderr = "";
     let timedOut = false;
-    // `go run` starts the compiled script as its own child, so killing `go`
-    // alone would leave a hung mint running. Kill the whole process group.
-    const child = execFile(
-      "go",
-      ["run", ...args],
-      { cwd: REPO, detached: true },
-      (err, stdout, stderr) => {
-        clearTimeout(timer);
-        if (timedOut) reject({ timedOut, stdout, stderr });
-        else if (err) reject(Object.assign(err, { stdout, stderr }));
-        else resolve({ stdout, stderr });
-      },
-    );
+    child.stdout.setEncoding("utf8").on("data", (d) => (stdout += d));
+    child.stderr.setEncoding("utf8").on("data", (d) => (stderr += d));
+
     const timer = setTimeout(() => {
       timedOut = true;
       try {
@@ -65,7 +60,25 @@ function runGo(args, input) {
         child.kill("SIGKILL");
       }
     }, FUND_TIMEOUT_MS);
-    if (input !== undefined) child.stdin.end(input);
+
+    child.on("error", (err) => {
+      clearTimeout(timer);
+      reject(Object.assign(err, { stdout, stderr }));
+    });
+    // "close" waits for the pipes; on a timeout the group kill closes them.
+    child.on("close", (code, signal) => {
+      clearTimeout(timer);
+      if (timedOut) reject({ timedOut, stdout, stderr });
+      else if (code !== 0) {
+        reject(
+          Object.assign(new Error(`go run exited with ${signal ?? code}`), { stdout, stderr }),
+        );
+      } else resolve({ stdout, stderr });
+    });
+
+    // The script may exit before reading its input; that's not an error here.
+    child.stdin.on("error", () => {});
+    child.stdin.end(input);
   });
 }
 
