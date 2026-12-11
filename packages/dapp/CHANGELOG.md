@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.7.0](https://github.com/ChainSafe/canton-snap/compare/dapp-v1.6.1...dapp-v1.7.0) (2026-12-11)
+
+
+### Features
+
+* **dapp:** read deployment settings at container start ([#133](https://github.com/ChainSafe/canton-snap/issues/133)) ([9322926](https://github.com/ChainSafe/canton-snap/commit/9322926e344ffb8f1f7e343b3ce07d19611de5e1))
+
+
+### Bug Fixes
+
+* **dapp:** install Snap 1.0.1 and say Flask-only until listed ([#132](https://github.com/ChainSafe/canton-snap/issues/132)) ([e8808a7](https://github.com/ChainSafe/canton-snap/commit/e8808a73e96f33e307c72a24115667a516f687ab))
+
 ## [1.6.1](https://github.com/ChainSafe/canton-snap/compare/dapp-v1.6.0...dapp-v1.6.1) (2026-10-08)
 
 
