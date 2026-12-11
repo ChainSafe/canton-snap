@@ -52,6 +52,14 @@ VITE_SIWE_DOMAIN=localhost
 VITE_SIWE_URI=http://localhost
 ```
 
+The non-custodial (Snap) registration is off unless `packages/dapp/.env` sets:
+
+```bash
+VITE_ENABLE_NON_CUSTODIAL=true
+```
+
+Without it, registration goes straight to the custodial flow and the Snap is never installed.
+
 ---
 
 ## Starting the Dev Servers
@@ -114,17 +122,37 @@ Before an address can register, it must be whitelisted on the middleware. From t
 go run ./scripts/utils/whitelist.go --address <evm-address>
 ```
 
+Or through the admin API, which the local stack enables with the key `local-admin-key`:
+
+```bash
+curl -X POST http://localhost:8081/admin/whitelist \
+  -H "Authorization: Bearer local-admin-key" -H "Content-Type: application/json" \
+  -d '{"evm_address":"<evm-address>"}'
+```
+
 Registration will return an error until the address is whitelisted.
 
 ---
 
 ## Transfer Testing: Fund the Wallet
 
-To test transfers, the Canton party must hold tokens. From the `canton-middleware` repo:
+To test transfers, the Canton party must hold tokens. From the `canton-middleware` repo, run the funding script, which reads the running Docker stack's config and prompts for the registered EVM address and an amount. It mints that amount of both DEMO and PROMPT:
 
 ```bash
-go run ./scripts/utils/fund-wallet.go --address <evm-address> --amount 1000 --token DEMO
+go run ./scripts/utils/fund-wallet.go
 ```
+
+---
+
+## New Device Recovery
+
+The Snap stores no key. It re-derives the Canton key from MetaMask's secret recovery phrase on every call, so restoring the phrase restores the party:
+
+1. In a fresh browser profile, install MetaMask Flask and choose **Import an existing wallet** with the same secret recovery phrase.
+2. Open the dApp and connect the same EVM account. It's already registered, so the dApp goes straight to the dashboard. Install the Snap from the **Profile** tab, using the same Snap ID as before (`npm:@chainsafe/canton-snap`, or the same `local:` URL).
+3. The Snap reports the same Canton fingerprint, so the dashboard shows the same party and balances, and transfers sign as before.
+
+The key comes from `snap_getEntropy`, which derives from the wallet's primary secret recovery phrase. An account imported by private key, or a second phrase added later, doesn't change it. A different Snap ID, such as a `local:` install instead of the npm one, derives a different party.
 
 ---
 
@@ -133,6 +161,7 @@ go run ./scripts/utils/fund-wallet.go --address <evm-address> --amount 1000 --to
 ```bash
 npm test              # crypto unit tests + snap integration tests
 npm run test:snap     # snap integration tests only (jest + @metamask/snaps-jest)
+npm run test:e2e      # Snap-signed transfer against a live middleware (see packages/snap/test/e2e/README.md)
 ```
 
 ---
@@ -180,7 +209,7 @@ npm run test:snap     # snap integration tests only (jest + @metamask/snaps-jest
 | Middleware script | Purpose |
 |---|---|
 | `go run ./scripts/utils/whitelist.go --address <addr>` | Whitelist an EVM address for registration |
-| `go run ./scripts/utils/fund-wallet.go --address <addr> --amount N --token DEMO` | Fund a Canton party for transfer testing |
+| `go run ./scripts/utils/fund-wallet.go` | Fund a registered address with DEMO and PROMPT for transfer testing (prompts for the address and amount) |
 
 | Middleware endpoint | Purpose |
 |---|---|

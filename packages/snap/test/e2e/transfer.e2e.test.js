@@ -22,7 +22,7 @@ import {
   waitFor,
 } from "./middleware.js";
 import { registerExternal, evmAddressFrom } from "./register.js";
-import { fundParty } from "./fund.js";
+import { fundParty, FUND_TIMEOUT_MS } from "./fund.js";
 import { approve, approveWithContent, resultOf, FINGERPRINT, DER_SIGNATURE } from "./snaps.js";
 
 const TOKEN = process.env.SNAP_E2E_TOKEN ?? "DEMO";
@@ -94,6 +94,8 @@ describe("Snap-signed CIP-56 transfer", () => {
     expect(fp.fingerprint).toBe(resultOf(res).fingerprint);
   });
 
+  // The timeout covers registration plus funding. It's longer than the funding
+  // script's own, so a slow mint fails with the script's error, not jest's.
   provisionIt("registers a party whose Canton key never leaves the Snap, then funds it", async () => {
     const { request } = await installSnap();
 
@@ -105,8 +107,8 @@ describe("Snap-signed CIP-56 transfer", () => {
     // party to the key inside the Snap.
     expect(party.split("::")[1]).toBe(cantonFingerprint);
 
-    await fundParty(party, FUND_AMOUNT);
-  });
+    await fundParty({ party, evmAddress }, FUND_AMOUNT);
+  }, FUND_TIMEOUT_MS + 60000);
 
   it("completes a transfer whose only Canton signature came from the Snap", async () => {
     const { request } = await installSnap();

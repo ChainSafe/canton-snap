@@ -26,41 +26,77 @@ never returned, so no key material is held anywhere else in this flow.
 ## Requirements
 
 - Node 20 or later. Verified on 22.20.0. Node 18 cannot run the build toolchain.
-- A reachable middleware API server with a funded sender party.
-- The sender's EVM address whitelisted on that deployment, since the transfer
-  endpoints authenticate with an EIP-191 signature over `<prefix>:<unix>`.
-
-The test is not wired into CI. It needs a live backend and a funded party, so it
-is run by hand against devnet.
-
-## Running it
+- A canton-middleware deployment: the local Docker stack (recipe A) or a network
+  where you have an allowlisted sender (recipes B and C).
+- Go 1.24 or later, for the funding scripts in a canton-middleware checkout
+  (recipes A and C).
 
 `npm run test:e2e` builds the Snap first. That matters: the Snap under test is
 the bundle in `dist/`, so a stale bundle would silently test the previous build.
+The test isn't part of `npm test`; CI runs it on demand (see the end of this page).
 
-### Recipe A, against a party you already have
+## Recipe A, on the local Docker stack
 
-Use this when a party is already registered and funded.
+No credentials needed.
+
+1. Start canton-middleware's local stack. Set up a checkout as in its README's
+   [end-to-end suite](https://github.com/ChainSafe/canton-middleware#end-to-end-suite)
+   section: Go 1.24+, Docker with Compose v2 and at least 8 GB of memory, the
+   Daml SDK 3.4.8, a clone with submodules over HTTPS, and `make build-dars`.
+   Then run `make devstack-up` there, which starts the stack without running
+   the middleware's own suites. The stack serves its API on 8081, so the Snap
+   simulator moves to 8091 below.
+2. Run `npm ci` once at the root of this repository, then:
 
 ```bash
-export MIDDLEWARE_URL=http://localhost:8080
-export SNAP_E2E_EVM_PRIVKEY=0x...        # whitelisted sender
+cd packages/snap
+export MIDDLEWARE_URL=http://localhost:8081
+# allowlists a throwaway sender and registers a throwaway recipient
+eval "$(node test/e2e/local-setup.mjs)"
+
+export SNAP_E2E_SNAP_PORT=8091
+export SNAP_E2E_TOKEN_ADDRESS=0xDE30000000000000000000000000000000000001   # DEMO
+export SNAP_E2E_SELF_PROVISION=1
+export SNAP_E2E_FUND=docker
+export MIDDLEWARE_REPO=/path/to/canton-middleware   # the checkout from step 1
+npm run test:e2e
+```
+
+`local-setup.mjs` uses the stack's default admin key, `local-admin-key` (set
+`ADMIN_API_KEY` to override it), and exports `SNAP_E2E_EVM_PRIVKEY` and
+`SNAP_E2E_RECIPIENT_EVM`. The run then registers the Snap's key as a new
+external party with that sender, mints DEMO and PROMPT to it with
+`scripts/utils/fund-wallet.go` (which reads the running stack's config),
+transfers to the recipient, and checks settlement. An address registers only
+once, so run `local-setup.mjs` again before every run. Without that, the
+register test fails with `user already registered` and the transfer tests fail
+after it.
+
+## Recipe B, against a party you already have
+
+Use this when the Snap's party is already registered and funded on the target
+network, for example DevNet with the default port.
+
+```bash
+export MIDDLEWARE_URL=https://middleware-api-dev1.01.chainsafe.dev
+export SNAP_E2E_EVM_PRIVKEY=0x...        # allowlisted sender
 export SNAP_E2E_RECIPIENT_PARTY='bob::1220...'
 npm run test:e2e
 ```
 
-### Recipe B, provisioning a party in the run
+## Recipe C, provisioning a party on another network
 
-Use this on a fresh devnet. The test registers the Snap's derived key as an
-external party and mints to it, which needs an operator checkout for the mint
-script.
+The test registers the Snap's derived key and mints to it with
+`scripts/remote/mint-to-party.go`, which needs an api-server config holding
+operator credentials for that network.
 
 ```bash
-export MIDDLEWARE_URL=http://localhost:8080
-export SNAP_E2E_EVM_PRIVKEY=0x...
+export MIDDLEWARE_URL=https://middleware-api-dev1.01.chainsafe.dev
+export SNAP_E2E_EVM_PRIVKEY=0x...        # allowlisted sender
 export SNAP_E2E_RECIPIENT_PARTY='bob::1220...'
 export SNAP_E2E_SELF_PROVISION=1
 export MIDDLEWARE_REPO=~/Dev/canton-middleware
+export MINT_CONFIG=/path/to/operator-api-server-config.yaml
 npm run test:e2e
 ```
 
@@ -71,18 +107,20 @@ skipped, so the run reports a skip rather than passing silently.
 
 | Variable | Required | Default | Purpose |
 |---|---|---|---|
-| `MIDDLEWARE_URL` | yes | | API server base URL |
-| `SNAP_E2E_EVM_PRIVKEY` | yes | | Sender's EVM key. Signs the auth headers and, in recipe B, the registration |
+| `MIDDLEWARE_URL` | yes | | API server base URL. The local Docker stack serves it on 8081 |
+| `SNAP_E2E_EVM_PRIVKEY` | yes | | Sender's EVM key. Signs the auth headers and the registration. Must be allowlisted |
 | `SNAP_E2E_RECIPIENT_PARTY` | one of | | Recipient Canton party id |
-| `SNAP_E2E_RECIPIENT_EVM` | one of | | Recipient EVM address, resolved by the middleware |
+| `SNAP_E2E_RECIPIENT_EVM` | one of | | Recipient EVM address, resolved by the middleware. Use the checksummed (EIP-55) form: the lookup is exact |
 | `SNAP_E2E_TOKEN` | no | `DEMO` | Token symbol |
 | `SNAP_E2E_AMOUNT` | no | `1` | Amount to transfer |
 | `SNAP_E2E_TOKEN_ADDRESS` | no | | ERC-20 facade address. Without it the settlement check is skipped |
 | `SNAP_E2E_BALANCE_CHECK_EVM` | no | recipient EVM | Address whose balance proves settlement. Set it when routing by party |
+| `SNAP_E2E_SNAP_PORT` | no | `8081` | Port of the simulated Snap server. Part of the Snap ID, so it selects the derived party |
 | `SNAP_E2E_SELF_PROVISION` | no | off | `1` enables the register-and-fund test |
 | `SNAP_E2E_FUND_AMOUNT` | no | `100` | Amount minted during self-provisioning |
-| `MIDDLEWARE_REPO` | recipe B | | canton-middleware checkout holding the mint script |
-| `MINT_CONFIG` | no | `config.api-server.devnet-test.yaml` | Config passed to the mint script as `-c` |
+| `SNAP_E2E_FUND` | recipe A | | `docker` mints with `scripts/utils/fund-wallet.go` against the local stack |
+| `MIDDLEWARE_REPO` | recipes A, C | | canton-middleware checkout holding the funding scripts |
+| `MINT_CONFIG` | recipe C | | Operator api-server config passed to `scripts/remote/mint-to-party.go` |
 
 Set exactly one of `SNAP_E2E_RECIPIENT_PARTY` and `SNAP_E2E_RECIPIENT_EVM`. The
 middleware rejects a request carrying both or neither, and the test fails early
@@ -98,9 +136,15 @@ proves submission but not settlement, which it warns about.
 
 The Snap's signing key is derived from the Snap ID, which in simulation is
 `local:http://localhost:<port>`. snaps-jest picks a random port unless told
-otherwise, so `jest.e2e.config.cjs` pins it to 8081. Changing that port changes
-the derived party, and the previously registered and funded party is orphaned.
+otherwise, so `jest.e2e.config.cjs` pins it to `SNAP_E2E_SNAP_PORT`, 8081 by
+default. Changing the port changes the derived party, and a party registered and
+funded under the old port is orphaned on that network. The published Snap,
+`npm:@chainsafe/canton-snap`, is a different Snap ID again, so a party created
+here is not the one a user gets in MetaMask.
 
-`MINT_CONFIG` has no tracked default today. `config.api-server.devnet-test.yaml`
-is untracked in canton-middleware, so recipe B needs either that file present
-locally or `MINT_CONFIG` pointing at one that is tracked.
+## CI
+
+The `Snap e2e` workflow runs recipe B against DevNet on demand (Actions → Snap
+e2e → Run workflow). It needs these repository secrets: `SNAP_E2E_MIDDLEWARE_URL`,
+`SNAP_E2E_EVM_PRIVKEY` and `SNAP_E2E_RECIPIENT_PARTY`, and the Snap's party at
+port 8081 must already be registered and funded there.

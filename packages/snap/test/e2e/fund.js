@@ -4,71 +4,149 @@
  * Funding a Snap-derived party.
  *
  * The Snap derives a party that has never existed before, so it has no balance,
- * and minting is an operator action. canton-middleware already ships the tool:
+ * and minting is an operator action. Both ways use scripts tracked in
+ * canton-middleware (set MIDDLEWARE_REPO to that checkout):
  *
- *   scripts/remote/mint-demo-devnet.sh -p <party> -a <amount>
+ * - Local Docker stack (SNAP_E2E_FUND=docker): scripts/utils/fund-wallet.go reads
+ *   the running stack's own config, so no config file is needed. It mints DEMO
+ *   and PROMPT to a registered EVM address.
+ * - Any other deployment: scripts/remote/mint-to-party.go with MINT_CONFIG, an
+ *   api-server config holding operator credentials for that network.
  *
- * which wraps scripts/remote/mint-to-party.go, described in its own header as a
- * utility for minting to external parties "without requiring database
- * registration". That is exactly this case.
- *
- * Set MIDDLEWARE_REPO to let the test fund itself. Without it the test prints
- * the command and fails, rather than timing out on an empty balance and leaving
- * someone to guess why.
+ * Without either, the test prints the command and fails, rather than timing out
+ * on an empty balance and leaving someone to guess why.
  */
 
-import { execFile } from "node:child_process";
+import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { promisify } from "node:util";
-
-const run = promisify(execFile);
 
 const REPO = process.env.MIDDLEWARE_REPO;
-const CONFIG = process.env.MINT_CONFIG; // passed through as -c when set
-const SCRIPT = "scripts/remote/mint-demo-devnet.sh";
+const MODE = process.env.SNAP_E2E_FUND; // "docker" for the local stack
+const CONFIG = process.env.MINT_CONFIG; // operator config for mint-to-party.go
 
-export function fundingCommand(party, amount) {
-  const cfg = CONFIG ? ` -c ${CONFIG}` : "";
-  return `./${SCRIPT} -p "${party}" -a ${amount}${cfg}`;
+const DOCKER_SCRIPT = "scripts/utils/fund-wallet.go";
+const MINT_SCRIPT = "scripts/remote/mint-to-party.go";
+
+// `go run` compiles first, which is slow on a cold build cache. The test that
+// funds sets its own timeout above this one, so this error is the one you see.
+export const FUND_TIMEOUT_MS = 180000;
+
+const ERROR_LINE = /^\s*ERROR:/;
+
+export function fundingCommand({ party, evmAddress }, amount) {
+  if (MODE === "docker") {
+    return `printf '%s\\n%s\\n' ${evmAddress} ${amount} | go run ${DOCKER_SCRIPT}`;
+  }
+  return `go run ${MINT_SCRIPT} -config ${CONFIG ?? "<operator config>"} -party "${party}" -amount ${amount}`;
+}
+
+function runGo(args, input) {
+  return new Promise((resolve, reject) => {
+    // `go run` starts the compiled script as its own child, so the timeout kills
+    // the whole process group. Only spawn honours `detached`; execFile drops it.
+    const child = spawn("go", ["run", ...args], { cwd: REPO, detached: true });
+    let stdout = "";
+    let stderr = "";
+    let timedOut = false;
+    child.stdout.setEncoding("utf8").on("data", (d) => (stdout += d));
+    child.stderr.setEncoding("utf8").on("data", (d) => (stderr += d));
+
+    const timer = setTimeout(() => {
+      timedOut = true;
+      try {
+        process.kill(-child.pid, "SIGKILL");
+      } catch {
+        child.kill("SIGKILL");
+      }
+    }, FUND_TIMEOUT_MS);
+
+    child.on("error", (err) => {
+      clearTimeout(timer);
+      reject(Object.assign(err, { stdout, stderr }));
+    });
+    // "close" waits for the pipes; on a timeout the group kill closes them.
+    child.on("close", (code, signal) => {
+      clearTimeout(timer);
+      if (timedOut) reject({ timedOut, stdout, stderr });
+      else if (code !== 0) {
+        reject(
+          Object.assign(new Error(`go run exited with ${signal ?? code}`), { stdout, stderr }),
+        );
+      } else resolve({ stdout, stderr });
+    });
+
+    // The script may exit before reading its input; that's not an error here.
+    child.stdin.on("error", () => {});
+    child.stdin.end(input);
+  });
 }
 
 /**
- * Mint DEMO to a party. Returns true if it minted, throws with the command to
+ * The script's ERROR lines, from either stream. Without any, the end of
+ * stderr: its start is connection logging, which would hide the reason.
+ */
+function failureDetail({ stdout = "", stderr = "", message = "" }) {
+  const errors = `${stdout}\n${stderr}`
+    .split("\n")
+    .filter((line) => ERROR_LINE.test(line))
+    .map((line) => line.trim());
+  return errors.length > 0 ? errors.join("\n    ") : (stderr || message).trim().slice(-800);
+}
+
+/**
+ * Mint to a party. Returns the script's output, or throws with the command to
  * run if it could not.
  *
- * @param {string} party Canton party id
+ * @param {{party: string, evmAddress: string}} who the registered party and its EVM address
  * @param {string} amount decimal string
  */
-export async function fundParty(party, amount = "100") {
+export async function fundParty(who, amount = "100") {
+  const command = fundingCommand(who, amount);
   if (!REPO) {
     throw new Error(
-      `Cannot fund ${party}: set MIDDLEWARE_REPO to the canton-middleware checkout, ` +
-        `or fund it yourself first with:\n    ${fundingCommand(party, amount)}`,
-    );
-  }
-  const script = join(REPO, SCRIPT);
-  const config = join(REPO, CONFIG ?? "config.api-server.devnet-test.yaml");
-  const absent = [script, config].filter((f) => !existsSync(f));
-  if (absent.length) {
-    throw new Error(
-      `MIDDLEWARE_REPO is set but these are missing:\n  ${absent.join("\n  ")}\n` +
-        `Both are untracked in canton-middleware today. Commit them, or pass ` +
-        `MINT_CONFIG pointing at a tracked config.`,
+      `Cannot fund ${who.party}: set MIDDLEWARE_REPO to the canton-middleware checkout, ` +
+        `or fund it yourself first from that checkout with:\n    ${command}`,
     );
   }
 
-  const args = ["-p", party, "-a", String(amount)];
-  if (CONFIG) args.push("-c", CONFIG);
+  let args;
+  let input;
+  if (MODE === "docker") {
+    args = [DOCKER_SCRIPT];
+    input = `${who.evmAddress}\n${amount}\n`;
+  } else {
+    if (!CONFIG) {
+      throw new Error(
+        `Cannot fund ${who.party}: set SNAP_E2E_FUND=docker for the local Docker stack, ` +
+          `or MINT_CONFIG to an operator api-server config for this network.`,
+      );
+    }
+    args = [MINT_SCRIPT, "-config", CONFIG, "-party", who.party, "-amount", String(amount)];
+  }
+  if (!existsSync(join(REPO, args[0]))) {
+    throw new Error(`${args[0]} not found under MIDDLEWARE_REPO=${REPO}`);
+  }
 
+  const failed = (detail) =>
+    new Error(`Minting to ${who.party} failed.\n  command: ${command}\n  output:\n    ${detail}`);
+
+  let out;
   try {
-    const { stdout } = await run(script, args, { cwd: REPO, timeout: 90000 });
-    return stdout;
+    out = await runGo(args, input);
   } catch (err) {
-    // The script's own stderr is far more useful than the exit code.
-    throw new Error(
-      `Minting to ${party} failed.\n  command: ${fundingCommand(party, amount)}\n` +
-        `  stderr: ${(err.stderr || err.message || "").slice(0, 500)}`,
-    );
+    if (err.timedOut) {
+      const tail = failureDetail(err);
+      throw failed(
+        `timed out after ${FUND_TIMEOUT_MS / 1000} s, and was killed${tail ? `. Last output:\n    ${tail}` : ""}`,
+      );
+    }
+    throw failed(failureDetail(err));
   }
+  // fund-wallet.go before canton-middleware#443 printed a failed mint and
+  // still exited 0, so the exit code alone isn't enough.
+  if (`${out.stdout}\n${out.stderr}`.split("\n").some((line) => ERROR_LINE.test(line))) {
+    throw failed(failureDetail(out));
+  }
+  return out.stdout;
 }
